@@ -1,0 +1,28 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Build and packaging
+build/
+dist/
+*.egg-info/
+
+# Local environments
+.venv/
+venv/
+env/
+.env
+
+# Generated example outputs
+example/**/output/
+examples/**/output/
+*.log
+*.pickle
+*.pkl
+
+# Local quarantine used during public-release cleanup
+_private_removed/
+PUBLIC_RELEASE_PLAN.md
+PUBLIC_RELEASE_INVENTORY.md

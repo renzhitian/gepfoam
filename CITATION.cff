@@ -1,0 +1,43 @@
+cff-version: 1.2.0
+message: "If you use gepfoam, please cite the software and the TB-GEP methodology paper."
+title: "gepfoam: Offline Tensor-Based Gene Expression Programming Regressors"
+version: 0.1.0
+date-released: 2026-06-15
+license: LGPL-3.0-only
+authors:
+  - family-names: Tian
+    given-names: Renzhi
+abstract: "Offline scalar and tensor-basis Gene Expression Programming regressors for scientific symbolic model discovery."
+keywords:
+  - gene expression programming
+  - symbolic regression
+  - tensor-basis regression
+  - scientific machine learning
+preferred-citation:
+  type: article
+  title: "A Bi-Fidelity Framework for Accelerating CFD-Driven Turbulence Model Discovery With Tensor-Based Gene Expression Programming"
+  authors:
+    - family-names: Tian
+      given-names: Renzhi
+    - family-names: Hickel
+      given-names: Stefan
+    - family-names: Dwight
+      given-names: Richard P.
+  year: 2026
+  doi: "10.2139/ssrn.6293285"
+  url: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6293285"
+  publisher: "Social Science Research Network"
+references:
+  - type: article
+    title: "Multi-Fidelity Turbulence Model Discovery via Partially Converged CFD-in-the-Loop Evaluations"
+    authors:
+      - family-names: Tian
+        given-names: Renzhi
+      - family-names: Hickel
+        given-names: Stefan
+      - family-names: Dwight
+        given-names: Richard P.
+    year: 2026
+    doi: "10.2139/ssrn.6881197"
+    url: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6881197"
+    publisher: "Social Science Research Network"

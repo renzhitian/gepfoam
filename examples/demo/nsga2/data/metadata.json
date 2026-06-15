@@ -1,0 +1,61 @@
+{
+  "description": "Case-preserving tensor-basis data for the NSGA-II offline regression demo.",
+  "target_name": "bijDelta",
+  "source_cases": [
+    "case 1",
+    "case 2"
+  ],
+  "sample_strategy": {
+    "type": "deterministic_random_subset",
+    "seed": 1998,
+    "max_rows_per_case": 5000
+  },
+  "scalar_feature_names": [
+    "S2_s",
+    "S2_omega",
+    "W2_s",
+    "W2_omega",
+    "S3_s",
+    "S3_omega",
+    "W2S_s",
+    "W2S_omega",
+    "W2S2_s",
+    "W2S2_omega",
+    "q_Q",
+    "q_T",
+    "q_gamma",
+    "q_Re",
+    "q_CP_B",
+    "q_tauk_B"
+  ],
+  "tensor_basis_names": [
+    "T1_s",
+    "T2_s",
+    "T3_s",
+    "T4_s",
+    "T1_omega",
+    "T2_omega",
+    "T3_omega",
+    "T4_omega"
+  ],
+  "std_y": 1.0,
+  "cases": [
+    {
+      "case_index": 0,
+      "case_name": "case 1",
+      "csv_file": "data/case_1.csv",
+      "n_samples_original": 39762,
+      "n_samples_exported": 5000,
+      "delimiter": "tab"
+    },
+    {
+      "case_index": 1,
+      "case_name": "case 2",
+      "csv_file": "data/case_2.csv",
+      "n_samples_original": 93600,
+      "n_samples_exported": 5000,
+      "delimiter": "tab"
+    }
+  ],
+  "csv_delimiter": "\\t"
+}

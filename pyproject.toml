@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gepfoam"
+version = "0.1.0"
+description = "Offline tensor-based Gene Expression Programming regressors for scalar and tensor-basis symbolic regression."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "LGPL-3.0-only"
+authors = [
+  { name = "Renzhi" }
+]
+keywords = [
+  "gene-expression-programming",
+  "symbolic-regression",
+  "tensor-regression",
+  "turbulence-modeling",
+  "scientific-machine-learning"
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Topic :: Scientific/Engineering",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence"
+]
+dependencies = [
+  "deap",
+  "matplotlib",
+  "numpy",
+  "scikit-learn",
+  "scipy",
+  "sympy",
+  "timeout-decorator"
+]
+
+[project.optional-dependencies]
+examples = [
+  "pandas"
+]
+visualization = [
+  "graphviz"
+]
+test = [
+  "pytest"
+]
+dev = [
+  "gepfoam[examples,visualization,test]"
+]
+
+[tool.setuptools.packages.find]
+include = ["gepfoam*"]
+exclude = ["gepfoam.tests*"]
+
+[tool.pytest.ini_options]
+testpaths = ["gepfoam/tests"]

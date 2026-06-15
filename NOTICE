@@ -1,0 +1,22 @@
+gepfoam
+=======
+
+This project provides an offline estimator-oriented package for tensor-based
+Gene Expression Programming (TB-GEP), including scalar dimensional symbolic regression and
+tensor-basis regression workflows.
+
+Attribution
+-----------
+
+Parts of the internal GEP representation and operator structure are adapted
+from geppy, a Python Gene Expression Programming framework by Shuhua Gao:
+
+https://github.com/ShuhuaGao/geppy
+
+geppy is distributed under the GNU Lesser General Public License v3.0. This
+repository is distributed under LGPL-3.0-only to preserve license compatibility
+for adapted LGPL-covered implementation patterns.
+
+This package exposes a different public API and adds estimator-oriented offline
+workflows for tensor-basis and dimensional scalar symbolic regression. It does
+not depend on geppy at runtime.
