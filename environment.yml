@@ -12,6 +12,7 @@ dependencies:
   - deap
   - graphviz
   - python-graphviz
+  - ipython
   - pytest
   - pip
   - pip:
