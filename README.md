@@ -1,6 +1,6 @@
-# gepfoam
+# [gepfoam](https://github.com/renzhitian/gepfoam)
 
-`gepfoam` is a tensor-based gene expression programming (TB-GEP) package for symbolic model discovery from data. It provides scikit-learn-style estimators for scalar regression, dimensional regression, and tensor-basis regression, supporting scientific workflows in which model structures, constants, and tensor coefficients are inferred from tabular datasets.
+[`gepfoam`](https://github.com/renzhitian/gepfoam) is a tensor-based gene expression programming (TB-GEP) package for symbolic model discovery from data. It provides scikit-learn-style estimators for scalar regression, dimensional regression, and tensor-basis regression, supporting scientific workflows in which model structures, constants, and tensor coefficients are inferred from tabular datasets.
 
 The package was originally developed for turbulence-model discovery with OpenFOAM-based computational fluid dynamics (CFD) evaluations. This public release focuses on the offline TB-GEP model-discovery and regression components only. It does not require OpenFOAM, and external simulation coupling or CFD solver-in-the-loop evaluation is not included in this release.
 
@@ -14,12 +14,13 @@ and genetic-operator structure of GEP.
 
 ## What It Provides
 
-- `GEPRegressorScalar` for scalar symbolic regression, including
-  nondimensional or dimensional scalar regression when the user supplies the
-  corresponding input features.
-- `GEPRegressorTensor` for tensor-basis symbolic regression and dimensional
-  regression, such as discovering tensorial or dimensional closure corrections
-  from scalar features and tensor-basis or dimensional basis columns.
+- [`GEPRegressorScalar`](gepfoam/estimators/_scalar.py) for scalar symbolic
+  regression, including nondimensional or dimensional scalar regression when the
+  user supplies the corresponding input features.
+- [`GEPRegressorTensor`](gepfoam/estimators/_tensor.py) for tensor-basis symbolic
+  regression and dimensional regression, such as discovering tensorial or
+  dimensional closure corrections from scalar features and tensor-basis or
+  dimensional basis columns.
 - Offline evolutionary search with optional local optimization, linear scaling,
   symbolic simplification, checkpointing, and expression-tree visualization.
 - Public fitness metrics:
@@ -37,18 +38,17 @@ the optimizer convention that smaller fitness values are better.
 
 ## Install
 
-Create the conda environment:
+Use the provided conda environment from the repository root:
 
 ```bash
 conda env create -f environment.yml
 conda activate gepfoam
+python -m pip install .
 ```
 
-Or install the package in editable mode from the repository root:
-
-```bash
-python -m pip install -e ".[dev]"
-```
+The first command creates an environment with the required third-party
+dependencies. The final `python -m pip install .` command installs `gepfoam`
+itself into that environment, so `import gepfoam` works from any directory.
 
 Graphviz is required to render expression-tree PDFs. If Graphviz is unavailable,
 the package still writes the DOT source file for the tree.
@@ -113,7 +113,7 @@ offline reporting directory.
 
 ## Examples
 
-Example scripts live under `examples/demo/`:
+Example scripts live under [`examples/demo/`](examples/demo/):
 
 - `scalar_regression/`: scalar symbolic regression from tabular data.
 - `polynomial_regression/`: synthetic polynomial scalar regression.
@@ -129,7 +129,7 @@ Example scripts live under `examples/demo/`:
 - [Architecture and scope](docs/architecture.md) explains the TB-GEP
   representation, estimator layout, metric conventions, tensor-basis input
   shapes, and release boundaries.
-- TB-GEP diagrams from the paper are included under `docs/assets/`.
+- TB-GEP diagrams from the paper are included under [`docs/assets/`](docs/assets/).
 
 ## Relationship To geppy
 
@@ -137,9 +137,9 @@ The internal GEP backbone is related to and partly adapted from
 [`geppy`](https://github.com/ShuhuaGao/geppy), while the public workflow is
 different: this package exposes estimator-style APIs and adds tensor-basis and
 dimensional scalar regression workflows for offline scientific model discovery.
-`geppy` is not a runtime dependency.
+[`geppy`](https://github.com/ShuhuaGao/geppy) is not a runtime dependency.
 
-See `NOTICE` for attribution and license compatibility notes.
+See [`NOTICE`](NOTICE) for attribution and license compatibility notes.
 
 
 ## References
@@ -157,7 +157,7 @@ See `NOTICE` for attribution and license compatibility notes.
 
 ## Citation and Acknowledgements
 
-If you find `gepfoam` or the TB-GEP methodology useful in your research or development work, please consider citing one of the following articles. Citations help others discover the project, reproduce related work, and build on the methods provided here.
+If you find [`gepfoam`](https://github.com/renzhitian/gepfoam) or the TB-GEP methodology useful in your research or development work, please consider citing one of the following articles. Citations help others discover the project, reproduce related work, and build on the methods provided here.
 
 - Tian, R., Hickel, S., and Dwight, R. P. (2026). *A Bi-Fidelity Framework for
   Accelerating CFD-Driven Turbulence Model Discovery With Tensor-Based Gene
@@ -169,8 +169,10 @@ If you find `gepfoam` or the TB-GEP methodology useful in your research or devel
 
 These articles describe the broader research workflow behind this project, including CFD-driven and multi-fidelity approaches for turbulence-model discovery. This repository provides the public offline TB-GEP model-discovery component.
 
-We also kindly ask users to acknowledge the `geppy` lineage described in the [`NOTICE`](NOTICE) file.
+We also kindly ask users to acknowledge the
+[`geppy`](https://github.com/ShuhuaGao/geppy) lineage described in the
+[`NOTICE`](NOTICE) file.
 
 ## License
 
-This project is distributed under LGPL-3.0-only. See `LICENSE` and `NOTICE`.
+This project is distributed under LGPL-3.0-only. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).

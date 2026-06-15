@@ -177,7 +177,7 @@ types from the broader TB-GEP research workflow:
 - `kDeficit`-style dimensional regression, where scalar modifiers are combined
   with dimensional basis terms into an interpretable scalar expression.
 
-You can find the sentific background from the following articles:
+You can find the scientific background from the following articles:
 
 - Schmelzer, M., Dwight, R. P., and Cinnella, P. (2020). Discovery of
   algebraic Reynolds-stress models using sparse symbolic regression.
