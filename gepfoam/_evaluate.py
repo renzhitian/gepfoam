@@ -92,6 +92,28 @@ def _normalized_mean_square_error(y, y_pred, w=None):
         return 1e30
 
 
+def _normalized_mean_absolute_error(y, y_pred, w=None):
+    """Return weighted MAE divided by the weighted mean absolute target.
+
+    An undefined normalization or invalid prediction receives the same
+    minimization penalty as an invalid NMSE or R2 evaluation.
+    """
+    y = np.asarray(y)
+    y_pred = np.asarray(y_pred)
+    if np.iscomplex(y_pred).any() or not np.isfinite(y_pred).all():
+        return 1e30
+    try:
+        with np.errstate(over="ignore", invalid="ignore"):
+            numerator = np.average(np.abs(y_pred - y), weights=w)
+            denominator = np.average(np.abs(y), weights=w)
+            if not np.isfinite(denominator) or denominator <= np.finfo(float).eps:
+                return 1e30
+            score = numerator / denominator
+            return float(score) if np.isfinite(score) else 1e30
+    except (TypeError, ValueError, ZeroDivisionError, FloatingPointError):
+        return 1e30
+
+
 def _coefficient_of_determination(y, y_pred, w=None):
     """Calculate the minimized ``-R2`` fitness value."""
     if np.iscomplex(y_pred).any():
@@ -112,11 +134,13 @@ def _coefficient_of_determination(y, y_pred, w=None):
 
 
 normalized_mean_square_error = _Evaluation(function=_normalized_mean_square_error)
+normalized_mean_absolute_error = _Evaluation(function=_normalized_mean_absolute_error)
 coefficient_of_determination = _Evaluation(function=_coefficient_of_determination)
 
 
 _evaluation_map = {
     'nmse': normalized_mean_square_error,
+    'nmae': normalized_mean_absolute_error,
     'r2': coefficient_of_determination,
 }
 

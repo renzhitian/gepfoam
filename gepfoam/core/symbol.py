@@ -132,12 +132,7 @@ class Primitive:
 
 
 class Function(Primitive):
-    """
-    Class that encapsulates a function in GEP. Note that this class only stores the function ID, i.e., the *name*
-    attribute instead of the callable function itself. On the other hand, the underlying callable is retrieved
-    somewhere else when needed, for example, from :class:`PrimitiveSet`. Thus, in the whole GEP program the provided
-    name for each function must be unique.
-    """
+    """A named callable with a fixed arity for use in a gene head."""
 
     def __init__(self, func, name, arity):
         """
@@ -366,11 +361,9 @@ class PrimitiveSet:
     A class representing a primitive set, which contains the primitives (terminals and functions) that are used in GEP.
 
     .. note::
-        Each function :class:`Function` and symbol terminal :class:`SymbolTerminal`
-        must have their unique names. This is because internally their true value (or
-        the callable for a function) will be be stored in a dictionary :attr:`globals` inside :class:`PrimitiveSet` and
-        later be retrieved when compiling a genome. Consequently, the name must be a valid non-keyword Python identifier.
-        To learn more about the underlying mechanism, refer to the Python builtin function :func:`compile`.
+        Names must be valid non-keyword Python identifiers. Each name resolves
+        to one value in :attr:`globals`. Repeating the same function in a pool
+        increases its sampling probability during initialization and mutation.
 
     .. note::
         To use Dc-domain numerical constant handling, call
@@ -378,13 +371,15 @@ class PrimitiveSet:
         :class:`~gepfoam.core.entity.GeneDc` genes.
     """
 
-    def __init__(self, name, input_names):
+    def __init__(self, name, input_names, *, host=None):
         """
         Initiate a primitive set with the given *name* and the list of input names.
 
         :param name: name of the primitive set
         :param input_names: iterable, a list of names for the inputs in the GEP problem, for instance,
             ``['x', 'y']`` for two inputs. Internally, a symbol terminal is built for each input.
+        :param host: select host or scalar inputs explicitly. If omitted, infer the
+            terminal type from the historical basis naming convention.
         """
         self._name = name
         self._functions = []
@@ -398,9 +393,8 @@ class PrimitiveSet:
         self._inputs = input_names
         self._unique_names = set()
         # add input terminals
-        for name in input_names: 
-            self._assert_name_unique(name)
-            self.add_symbol_terminal(name, value='input')
+        for name in input_names:
+            self.add_symbol_terminal(name, value='input', host=host)
 
     def add_function(self, func, arity, name=None):
         """
@@ -462,7 +456,7 @@ class PrimitiveSet:
         """
         self._terminals.append(ConstantTerminal(value))
 
-    def add_symbol_terminal(self, name, value):
+    def add_symbol_terminal(self, name, value, *, host=None):
         """
         Add a symbolic terminal, whose name points to the true value stored in :attr:`globals`.
 
@@ -471,16 +465,13 @@ class PrimitiveSet:
         :param name: name of the terminal
         :param value: value of the terminal
         """
-        if name.startswith(('T', 'G')) or name in ['epsilon']:
-            self._assert_name_unique(name)
-            t = SymbolTerminal(name, value)
-            self._globals[name] = value
-            self._host_terminals.append(t)    
-        else:
-            self._assert_name_unique(name)
-            t = SymbolTerminal(name, value)
-            self._globals[name] = value
-            self._terminals.append(t)
+        if host is None:
+            host = name.startswith(('T', 'G')) or name == 'epsilon'
+        self._assert_name_unique(name)
+        terminal = SymbolTerminal(name, value)
+        self._globals[name] = value
+        terminals = self._host_terminals if host else self._terminals
+        terminals.append(terminal)
         
 
 

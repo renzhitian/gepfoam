@@ -26,6 +26,9 @@ default_params = {
     # Population size in each generation
     'population_size': 20,
 
+    # Maximum replacement draws for duplicate expressions in a fresh population.
+    'initial_population_max_attempts': 10000,
+
     # Maximum number of generations
     'generations': 200,
 
@@ -77,7 +80,7 @@ default_params = {
     # Bounds for local optimization of ephemeral constants.
     'rng_opt_bounds': (-100, 100),
 
-    # Public fitness metric. Supported values: 'nmse' and 'r2'.
+    # Public fitness metric. Supported values: 'nmse', 'nmae' and 'r2'.
     'metric': 'nmse',
 
     # Parsimony penalty applied to expression complexity during fitness evaluation.

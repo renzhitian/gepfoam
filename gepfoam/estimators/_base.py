@@ -2,6 +2,7 @@
 
 import random
 from abc import ABCMeta, abstractmethod
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -11,8 +12,9 @@ from sklearn.exceptions import NotFittedError
 
 from .._evaluate import _evaluation_map
 from ..default_initialization import default_params
+from ..support.initialization import make_unique_population
 from ..support.paths import reporting_file_path, reporting_stage_dir
-from ..support.simplification import simplify
+from ..support.simplification import simplify_for_report
 from ..support.visualization import export_expression_tree
 from ..support.write_file import (
     plot_offline,
@@ -29,13 +31,26 @@ else:
     _GRAPHVIZ_EXECUTABLE_ERRORS = (_GraphvizExecutableNotFound,)
 
 
+@dataclass(frozen=True)
+class _UniformConstant:
+    """Keep the sampling bounds, not a reference to the estimator, in each gene."""
+
+    low: float
+    high: float
+    __name__ = "uniform"
+
+    def __call__(self):
+        return random.uniform(self.low, self.high)
+
+
 class BaseSymbolic(BaseEstimator, metaclass=ABCMeta):
     """Shared base class for offline GEP regression estimators.
 
     This class validates public constructor parameters, stores estimator
     configuration, and provides common utilities for prediction, simplification,
     plotting, and checkpoint/report output. Users should instantiate
-    :class:`GEPRegressorScalar` or :class:`GEPRegressorTensor` directly.
+    :class:`GEPRegressorScalar`, :class:`GEPRegressorTensor` or
+    :class:`GEPRegressorOrganism` directly.
     """
 
     @abstractmethod
@@ -52,12 +67,26 @@ class BaseSymbolic(BaseEstimator, metaclass=ABCMeta):
             setattr(self, key, value)
 
     def _gen_rnc(self):
-        """Sample one random numeric constant from ``range_gen_rnc``."""
-        return random.uniform(self.range_gen_rnc[0], self.range_gen_rnc[1])
+        """Support older checkpoints that stored this bound generator method."""
+        return random.uniform(*self.range_gen_rnc)
+
+    @property
+    def _constant_generator(self):
+        """Return a standalone generator for ephemeral constants."""
+        return _UniformConstant(*self.range_gen_rnc)
+
+    def _make_unique_initial_population(self):
+        """Draw a fresh population and record the accepted expressions and retry counts."""
+        population, self.initial_population_report = make_unique_population(
+            self.toolbox,
+            self.population_size,
+            getattr(self, "initial_population_max_attempts", default_params["initial_population_max_attempts"]),
+        )
+        return population
 
     def _init_metric(self) -> None:
         """Validate and store the configured public fitness metric."""
-        if self.metric not in ("nmse", "r2"):
+        if self.metric not in _evaluation_map:
             raise ValueError(f"Unsupported metric: {self.metric}")
         self._metric = _evaluation_map[self.metric]
 
@@ -109,6 +138,10 @@ class BaseSymbolic(BaseEstimator, metaclass=ABCMeta):
             returned instead. If the optional Python ``graphviz`` package is
             unavailable, ``None`` is returned.
         """
+        return self._export_tree(ind, path, "tree.pdf")
+
+    def _export_tree(self, ind, path, filename):
+        """Render a single chromosome under the requested report filename."""
         if path != "offline":
             raise ValueError("Only offline expression-tree export is supported.")
         if not hasattr(self, "_program_alone"):
@@ -125,7 +158,7 @@ class BaseSymbolic(BaseEstimator, metaclass=ABCMeta):
         target = reporting_file_path(
             self.reporting_path,
             path,
-            "tree.pdf",
+            filename,
             local_optimizer=self.LOCAL_OPTIMIZER,
             linear_scaling=self.LINEAR_SCALING,
         )
@@ -191,18 +224,15 @@ class BaseSymbolic(BaseEstimator, metaclass=ABCMeta):
 
         Returns
         -------
-        sympy.Expr
+        sympy.Expr or dict
             Simplified symbolic expression. If linear scaling is active, the
-            learned affine scaling is applied to the simplified expression.
+            learned affine scaling is applied. Organisms return both expressions
+            keyed by ``bij`` and ``k``.
         """
         if not hasattr(self, "_program_alone"):
             raise NotFittedError("GEP estimator is not fitted.")
 
-        simplified_model = simplify(ind)
-        if self.LINEAR_SCALING:
-            simplified_model = ind.coef.values[0] * simplified_model + ind.coef.values[1]
-
-        return simplified_model
+        return simplify_for_report(ind)
 
     @property
     def write_files_offline(self):
@@ -290,7 +320,7 @@ class BaseSymbolic(BaseEstimator, metaclass=ABCMeta):
             self._program_alone,
             target,
             objective_names=names,
-            metric=self.metric,
+            metric=getattr(self, "_pareto_metric", self.metric),
         )
         if out_path is not None and getattr(self, "verbose", 0) >= 1:
             print(f"Saved Pareto front plot to {out_path}")

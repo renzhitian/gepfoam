@@ -48,6 +48,26 @@ def _apply_crossover(population, operator, pb):
     return population
 
 
+def _generation_indices(prior_generations, n_generations, previous_records):
+    """Include generation zero only when no evaluated checkpoint was loaded."""
+    first = prior_generations + int(previous_records is not None)
+    return range(first, prior_generations + n_generations + 1)
+
+
+def _next_population(population, toolbox, n_elites):
+    """Retain the elite and vary cloned tournament winners for one generation."""
+    elites = deap.tools.selBest(population, k=n_elites)
+    parents = toolbox.select(population, len(population) - n_elites)
+    offspring = [toolbox.clone(ind) for ind in parents]
+    for op, pb in toolbox.pbs.items():
+        if op.startswith("mut"):
+            offspring = _apply_modification(offspring, getattr(toolbox, op), pb)
+    for op, pb in toolbox.pbs.items():
+        if op.startswith("cx"):
+            offspring = _apply_crossover(offspring, getattr(toolbox, op), pb)
+    return elites + offspring
+
+
 def _multiobjective_header(stats, number_of_case):
     if not stats or not number_of_case:
         return []
@@ -102,7 +122,11 @@ def gep_simple(prior_generations, log, population, toolbox, evaluate, n_generati
         candidate_records = previous_records['candidate_records']
 
     
-    for gen in range(prior_generations, prior_generations + n_generations + 1):
+    for gen in _generation_indices(prior_generations, n_generations, previous_records):
+        if gen > prior_generations:
+            population = _next_population(population, toolbox, n_elites)
+            if generation_of_fame is not None:
+                generation_of_fame.clear()
 
         invalid_individuals = [ind for ind in population if not ind.fitness.valid]
         
@@ -155,30 +179,6 @@ def gep_simple(prior_generations, log, population, toolbox, evaluate, n_generati
             if stop is True:
                 break 
             
-        if gen == prior_generations + n_generations:
-            break
-
-        # selection with elitism
-        elites = deap.tools.selBest(population, k=n_elites)
-        offspring = toolbox.select(population, len(population) - n_elites)
-
-        # replication
-        offspring = [toolbox.clone(ind) for ind in offspring]
-
-        # mutation
-        for op in toolbox.pbs:
-            if op.startswith('mut'):
-                offspring = _apply_modification(offspring, getattr(toolbox, op), toolbox.pbs[op])
-
-        # crossover
-        for op in toolbox.pbs:
-            if op.startswith('cx'):
-                offspring = _apply_crossover(offspring, getattr(toolbox, op), toolbox.pbs[op])
-
-        # replace the current population with the offsprings
-        population = elites + offspring
-        if gen != prior_generations + n_generations:
-            generation_of_fame.clear()
         
     candidate_records_sorted = dict(sorted(candidate_records.items(), key=lambda item: item[1][1]))
     
@@ -204,7 +204,9 @@ def gep_simple_nsga2(prior_generations, log, population, toolbox, evaluate, n_ge
         candidate_records = previous_records['candidate_records']
 
     
-    for gen in range(prior_generations, prior_generations + n_generations + 1):
+    for gen in _generation_indices(prior_generations, n_generations, previous_records):
+        if gen > prior_generations and generation_of_fame is not None:
+            generation_of_fame.clear()
         assert number_of_case >= 2, "NSGA2 is only applicable in multi-objective evolution"
         
         # replication
@@ -269,11 +271,6 @@ def gep_simple_nsga2(prior_generations, log, population, toolbox, evaluate, n_ge
                 all_history.append([i, j, k])
 
             
-        if gen == prior_generations + n_generations:
-            break
-
-        if gen != prior_generations + n_generations:
-            generation_of_fame.clear()
             
     candidate_records_sorted = dict(sorted(candidate_records.items(), key=lambda item: sum(item[1][1]) / len(item[1][1])))
     
@@ -304,7 +301,9 @@ def gep_canonical_nsga2(prior_generations, log, population, toolbox, evaluate, n
         all_history = previous_records['all_history']
         candidate_records = previous_records['candidate_records']
 
-    for gen in range(prior_generations, prior_generations + n_generations + 1):
+    for gen in _generation_indices(prior_generations, n_generations, previous_records):
+        if gen > prior_generations and generation_of_fame is not None:
+            generation_of_fame.clear()
         assert number_of_case >= 2, "NSGA2 is only applicable in multi-objective evolution"
 
         # 1) Evaluate parents (invalid only)
@@ -379,11 +378,6 @@ def gep_canonical_nsga2(prior_generations, log, population, toolbox, evaluate, n
             for i, j, k in zip(generation, exprs, fits):
                 all_history.append([i, j, k])
 
-        if gen == prior_generations + n_generations:
-            break
-
-        if generation_of_fame is not None:
-            generation_of_fame.clear()
                 
     candidate_records_sorted = dict(sorted(candidate_records.items(), key=lambda item: sum(item[1][1]) / len(item[1][1])))
     

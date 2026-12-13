@@ -1,32 +1,25 @@
 """Tensor-basis offline GEP regressor."""
 from deap import base, tools
 from functools import partial
-import pickle
-import pathlib, os
 import random
 from ..core import symbol, entity
 from ..tools.toolbox import Toolbox
 from ..tools.parser import compile_host_homeotic_gene_
 from ..algorithms.local_optimizer import local_optimizer
-from ..algorithms import basic, linear_scaling, copt
+from ..algorithms import linear_scaling, copt
 from ..tools import mutation, crossover
-from ..support.checkpoints import (
-    generation_checkpoint_path,
-    latest_generation_checkpoint,
-)
 from ..support.simplification import parse_population_to_strs
 import numpy as np
-from sklearn.base import RegressorMixin
 from sklearn.utils.validation import check_X_y, _check_sample_weight
 from ..tools.functions import _function_map
 from .._evaluate import _execute, _execute_nsga2, _plain_evaluate, _plain_evaluate_nsga2, _evaluate_linear_scaling
-from ._base import BaseSymbolic
+from ._search import _TensorSearch
 
 
 
 __all__ = ['GEPRegressorTensor']
 
-class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
+class GEPRegressorTensor(_TensorSearch):
     """Offline tensor-basis Gene Expression Programming regressor.
 
     The tensor regressor discovers scalar coefficient expressions that combine
@@ -39,6 +32,8 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
     are concatenated for evaluation, while separate primitive sets are used for
     plasmid, host, and homeotic parts of the tensor chromosome.
     """
+
+    _candidate_type = "tensor"
 
     def __init__(self, **kwargs):
         kwargs.setdefault('reporting_path', 'output_tensor/')
@@ -128,37 +123,18 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
             self.sample_weight = _check_sample_weight(self.sample_weight, X)
         
         X, y = check_X_y(X, y, y_numeric=True)
-        self._init_metric()  
-        
-        objectives = self._build_tensor_symbol_objects(X_scalar, X_tensor, y)
-        self._build_tensor_primitive_sets()
-        self._register_tensor_functions_and_terminals()
-        self._build_tensor_toolbox(objectives)
-        self._register_tensor_selection()
+        self._configure_tensor(X_scalar, X_tensor, y)
         self._register_tensor_evaluation(X, y)
-        self._register_tensor_operators_and_stats()
-        
-        if not self.warm_start:
-            self._init_tensor_state_fresh()
-        else:
-            self._load_tensor_state_warm_start()
-        
+        self._start_search(multi_case=False)
         self._run_tensor_evolution()
-        
-        self._program_alone = self.hof[0]
-        self._write_requested_offline_outputs()
-        
-        return self
+        return self._finish_search(multi_case=False)
 
-    
-
-    
     def fit_tensor_nsga2(self, Xs_scalar, Xs_tensor, ys):
         """Fit a multi-case tensor-basis model with NSGA-II.
     
         Each case contributes one objective, so the returned fitness is a tuple
         ``(err_case_0, err_case_1, ..., err_case_k)``. Each entry follows the
-        selected minimized metric, such as ``NMSE`` or ``-R2``.
+        selected minimized metric (``NMSE``, ``NMAE``, or ``-R2``).
 
         Parameters
         ----------
@@ -233,62 +209,23 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
         np.random.seed(seed)
         random.seed(seed)
     
-        # -----------------------------
-        # 2) Build symbols / primitive sets using case 0 (assumed consistent)
-        # -----------------------------
+        self._configure_tensor(np.asarray(Xs_scalar[0]), np.asarray(Xs_tensor[0]), ys)
+        self._register_tensor_evaluation_nsga2(Xs, ys)
+        self._start_search(multi_case=True)
+        self._run_basic_search(multi_case=True)
+        return self._finish_search(multi_case=True)
+
+    def _configure_tensor(self, X_scalar, X_tensor, y, *, component=False):
+        """Register a standalone tensor candidate or an unscored organism component."""
         self._init_metric()
-    
-        # Use case 0 only to build naming/symbol objects
-        X_scalar0 = np.asarray(Xs_scalar[0])
-        X_tensor0 = np.asarray(Xs_tensor[0])
-        objectives = self._build_tensor_symbol_objects(X_scalar0, X_tensor0, ys)
-    
+        objectives = self._build_tensor_symbol_objects(X_scalar, X_tensor, y)
         self._build_tensor_primitive_sets()
         self._register_tensor_functions_and_terminals()
+        if component:
+            self._individual_cls = entity.TensorChromosome
         self._build_tensor_toolbox(objectives)
-    
-        # -----------------------------
-        # 3) Register NSGA-II evaluation + selection
-        # -----------------------------
-        # Evaluator returns tuple length == n_cases
-        self._register_tensor_evaluation_nsga2(Xs, ys)
-    
-        # NSGA-II environmental selection
-        self._register_tensor_selection_nsga2()
-    
-        # -----------------------------
-        # 4) Variation ops + stats
-        # -----------------------------
-        self._register_tensor_operators_and_stats()
-    
-        # -----------------------------
-        # 5) Init population + ParetoFront
-        # -----------------------------
-        if not self.warm_start:
-            self._init_tensor_state_fresh()
-        else:
-            self._load_tensor_state_warm_start()
-        
+        self._register_tensor_operators_and_stats(component=component)
 
-        self._run_tensor_evolution_nsga2()
-        
-        # self._program_alone = self.hof[0]
-        
-        # -----------------------------
-        # 6) Run evolution (must be real NSGA-II loop)
-        # -----------------------------
-        
-    
-        self._program_alone = min(
-                                self.pareto_front,
-                                key=lambda ind: sum(ind.fitness.values)
-                                )
-        self._write_requested_offline_outputs()
-    
-        return self
-
-
-    
     def _validate_tensor_fit_config(self) -> None:
         """Tensor-only sanity checks for fit_tensor()."""
         if self.homeotic is not True:
@@ -328,8 +265,11 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
 
     def _build_tensor_primitive_sets(self) -> None:
         """Create plasmid (pset) and host (hset) primitive sets for tensor regression."""
-        self.pset = symbol.PrimitiveSet("plasmid", input_names=[f.name for f in self.features])
-        self.hset = symbol.PrimitiveSet("host", input_names=[t.name for t in self.tensors])
+        self.pset = symbol.PrimitiveSet("plasmid", input_names=[f.name for f in self.features], host=False)
+        self.hset = symbol.PrimitiveSet("host", input_names=[t.name for t in self.tensors], host=True)
+        # Host genes multiply coefficients by basis columns even when the
+        # scalar search grammar omits multiplication.
+        self.hset.globals["mul"] = np.multiply
         
     def _register_tensor_functions_and_terminals(self) -> None:
         """Register plasmid/host/homeotic functions and terminals for tensor regression."""
@@ -375,7 +315,7 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
         # ephemeral constants (ENC / RNC)
         if self.ephemeral_constant:
             for _ in range(self.n_rnc):
-                self.pset.add_ephemeral_terminal(name="enc", gen=self._gen_rnc)
+                self.pset.add_ephemeral_terminal(name="enc", gen=self._constant_generator)
 
     def _build_tensor_toolbox(self, objectives) -> None:
         """Register generators, compilation helpers, and optimizer hooks."""
@@ -447,12 +387,6 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
         
         
     
-    def _register_tensor_selection(self) -> None:
-        self.toolbox.register("select", tools.selTournament, tournsize=self.tournament_size)
-        
-    def _register_tensor_selection_nsga2(self) -> None:
-        self.toolbox.register("select", tools.selNSGA2, k=self.population_size)
-
     def _register_tensor_evaluation(self, X: np.ndarray, y: np.ndarray) -> None:
         """Attach execution + evaluation function for tensor regression."""
         self.execute = partial(_execute, TENSOR=self.TENSOR)
@@ -490,7 +424,7 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
             metric=self._metric,
         )
 
-    def _register_tensor_operators_and_stats(self) -> None:
+    def _register_tensor_operators_and_stats(self, *, component=False) -> None:
         """Register mutations, crossovers, ephemeral mutation and statistics."""
         # plasmid mutations
         self.toolbox.register("mut_uniform", mutation.mutate_uniform, pset=self.pset, ind_pb=f"{2*self.factor}p")
@@ -510,8 +444,8 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
         self.toolbox.register("mut_ris_transpose_host", mutation.ris_transpose_host, pb=0.1 * self.factor)
         self.toolbox.register("mut_host_transpose", mutation.host_transpose, pb=0.1 * self.factor)
     
-        # homeotic mutations (only if a homeotic linker is present)
-        if self.homeotic and self.n_genes_host > 1:
+        # A coupled operator handles each branch's optional linker separately.
+        if self.homeotic and (self.n_genes_host > 1 or component):
             self.toolbox.register("mut_uniform_homeotic", mutation.mutate_uniform_homeotic, pset=self.pset, ind_pb=f"{2*self.factor}p")
             self.toolbox.pbs["mut_uniform_homeotic"] = 1
     
@@ -538,72 +472,6 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
         # self.stats.register("std", np.std, axis=0)
         self.stats.register("min", np.min, axis=0)
         # self.stats.register("max", np.max, axis=0)
-
-    def _init_tensor_state_fresh(self) -> None:
-        """Initialize new evolution state for tensor regression."""
-        self.pop = self.toolbox.population(n=self.population_size)
-        self.gof = tools.HallOfFame(self.population_size * 2)
-        self.hof = tools.HallOfFame(self.population_size)
-        self.pareto_front = tools.ParetoFront()
-        self.prior_generations = 0
-        self.log = False
-        self.previous_records = None
-        
-    def _tensor_checkpoint_prefix(self) -> str:
-        """Return the public checkpoint prefix for this tensor run."""
-        if self.NSGA2 or self.canonical_nsga2:
-            return "tensor_nsga2"
-        return "tensor"
-
-    def _load_tensor_state_warm_start(self, pickle_folder: str | None = None) -> None:
-        """Load previous tensor evolution state from the newest checkpoint."""
-        primary_prefix = self._tensor_checkpoint_prefix()
-        search_specs = []
-        if pickle_folder is not None:
-            p = pathlib.Path(pickle_folder)
-            search_specs.extend(
-                [
-                    (p, f"{primary_prefix}_{self.population_size}_*.pickle"),
-                    (p, f"tensor_{self.population_size}_*.pickle"),
-                    (p, f"tensor_nsga2_{self.population_size}_*.pickle"),
-                ]
-            )
-        else:
-            checkpoint_dir = self._checkpoint_directory()
-            search_specs.append((checkpoint_dir, f"{primary_prefix}_{self.population_size}_*.pickle"))
-
-        latest = None
-        errors = []
-        for folder, pattern in search_specs:
-            try:
-                latest = latest_generation_checkpoint(folder, pattern)
-                break
-            except ValueError as exc:
-                errors.append(str(exc))
-        if latest is None:
-            raise ValueError("No tensor warm-start checkpoint found. " + " ".join(errors))
-
-        if getattr(self, "verbose", 1) >= 1:
-            print(f"Reading {latest.name} from {os.path.abspath(latest.parent)}")
-
-        with open(latest, "rb") as f:
-            previous_est = pickle.load(f)
-
-        if not isinstance(previous_est, dict):
-            raise TypeError("Tensor warm-start checkpoints must contain a dictionary payload.")
-
-        self.pop = previous_est["pop"]
-        self.log = previous_est["log"]
-        self.gof = previous_est["gof"]
-        self.hof = previous_est["hof"]
-        self.pareto_front = previous_est.get("pareto_front", tools.ParetoFront())
-        self.prior_generations = previous_est["log"][-1]["gen"]
-        self.previous_records = {
-            "convergence_history": previous_est.get("offline_history", []),
-            "all_history": previous_est.get("all_history", []),
-            "accumulated_history": previous_est.get("offline_accumulated_history", []),
-            "candidate_records": previous_est.get("candidate_records", {}),
-        }
 
     def _run_tensor_evolution(self) -> None:
         """Run the tensor evolution loop based on optimizer/linear scaling switches."""
@@ -687,109 +555,4 @@ class GEPRegressorTensor(BaseSymbolic, RegressorMixin):
             )
     
         else:
-            (
-                self.pop,
-                self.log,
-                self.all_history,
-                self.candidate_records,
-            ) = basic.gep_simple(
-                self.prior_generations,
-                self.log,
-                self.pop,
-                self.toolbox,
-                self.evaluate,
-                n_generations=self.generations,
-                n_elites=1,
-                stats=self.stats,
-                generation_of_fame=self.gof,
-                hall_of_fame=self.hof,
-                stop_cri=self.stopping_criteria,
-                write_files=self.write_files,
-                previous_records=self.previous_records,
-                verbose=self.verbose,
-            )
-
-
-    def _run_tensor_evolution_nsga2(self) -> None:
-        """Run the tensor evolution loop for multi-case NSGA-II."""
-        if self.canonical_nsga2:
-            (
-                self.pop,
-                self.log,
-                self.all_history,
-                self.candidate_records,
-            ) = basic.gep_canonical_nsga2(
-                self.prior_generations,
-                self.log,
-                self.pop,
-                self.toolbox,
-                self.evaluate,
-                n_generations=self.generations,
-                n_elites=1,
-                stats=self.stats,
-                generation_of_fame=self.gof,
-                hall_of_fame=self.hof,
-                pareto_front=self.pareto_front,
-                stop_cri=self.stopping_criteria,
-                write_files=self.write_files,
-                number_of_case=self.number_of_case,
-                previous_records=self.previous_records,
-                verbose=self.verbose,
-            )
-        else:
-            (
-                self.pop,
-                self.log,
-                self.all_history,
-                self.candidate_records,
-            ) = basic.gep_simple_nsga2(
-                self.prior_generations,
-                self.log,
-                self.pop,
-                self.toolbox,
-                self.evaluate,
-                n_generations=self.generations,
-                n_elites=1,
-                stats=self.stats,
-                generation_of_fame=self.gof,
-                hall_of_fame=self.hof,
-                pareto_front=self.pareto_front,
-                stop_cri=self.stopping_criteria,
-                write_files=self.write_files,
-                number_of_case=self.number_of_case,
-                previous_records=self.previous_records,
-                verbose=self.verbose,
-            )
-    # =============================================================================
-    
-    def save_checkpoint(self, checkpoint_dir: str | None = None):
-        """Save tensor evolution state for a later ``warm_start=True`` run."""
-        if not hasattr(self, "log") or self.log is False:
-            raise RuntimeError("Cannot save a checkpoint before fitting the estimator.")
-
-        checkpoint_folder = self._checkpoint_directory(checkpoint_dir)
-        os.makedirs(checkpoint_folder, exist_ok=True)
-        gen = self.log[-1]['gen']
-        path = generation_checkpoint_path(
-            checkpoint_folder,
-            self._tensor_checkpoint_prefix(),
-            self.population_size,
-            gen,
-        )
-        payload = {
-            "estimator_type": self._tensor_checkpoint_prefix(),
-            "pop": self.pop,
-            "log": self.log,
-            "gof": self.gof,
-            "hof": self.hof,
-            "pareto_front": getattr(self, "pareto_front", tools.ParetoFront()),
-            "offline_history": getattr(self, "offline_history", []),
-            "all_history": getattr(self, "all_history", []),
-            "offline_accumulated_history": getattr(self, "offline_accumulated_history", []),
-            "candidate_records": getattr(self, "candidate_records", {}),
-        }
-        with open(path, "wb") as file:
-            pickle.dump(payload, file)
-        if getattr(self, "verbose", 0) >= 1:
-            print(f"Saved {path}")
-        return path
+            self._run_basic_search()

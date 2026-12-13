@@ -3,7 +3,7 @@
 Genome generation utilities for scalar and tensor GEP individuals.
 """
 import random
-from ._util import _choose_a_terminal
+from ._util import _choose_a_head_symbol, _choose_a_terminal
 
 
 def generate_genome(pset, head_length):
@@ -17,10 +17,7 @@ def generate_genome(pset, head_length):
     expr = [None] * (h + t)
     # head part: initialized with both functions and terminals
     for i in range(h):
-        if random.random() < 0.5:
-            expr[i] = random.choice(functions)
-        else:
-            expr[i] = _choose_a_terminal(terminals)
+        expr[i] = _choose_a_head_symbol(functions, terminals)
     # tail part: only terminals are allowed
     for i in range(h, h + t):
         expr[i] = _choose_a_terminal(terminals)
@@ -65,10 +62,7 @@ def generate_host_genome(hset, head_length):
     expr = [None] * (h + t)
     # head part: initialized with both functions and terminals
     for i in range(h):
-        if random.random() < 0.5:
-            expr[i] = random.choice(host_functions)
-        else:
-            expr[i] = random.choice(host_terminals)
+        expr[i] = _choose_a_head_symbol(host_functions, host_terminals)
     # tail part: only terminals are allowed
     for i in range(h, h + t):
         expr[i] = random.choice(host_terminals)
@@ -87,10 +81,7 @@ def generate_homeotic_genome(pset, head_length):
     expr = [None] * (h + t)
     # head part: initialized with both functions and terminals
     for i in range(h):
-        if random.random() < 0.5:
-            expr[i] = random.choice(functions)
-        else:
-            expr[i] = random.choice(homeotic_terminals)
+        expr[i] = _choose_a_head_symbol(functions, homeotic_terminals)
     # tail part: only terminals are allowed
     for i in range(h, h + t):
         expr[i] = random.choice(homeotic_terminals)

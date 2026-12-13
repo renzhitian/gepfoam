@@ -1,8 +1,7 @@
 """Offline single-objective GEP evolution with linear scaling."""
 import deap
-import random
-import warnings
-from ..support.simplification import simplify, simplify_for_report
+from .basic import _generation_indices, _next_population, _validate_basic_toolbox
+from ..support.simplification import simplify_for_report
 
 
 __all__ = ['gep_linear_scaling', 'linear_scaling_simplify']
@@ -10,49 +9,7 @@ __all__ = ['gep_linear_scaling', 'linear_scaling_simplify']
 
 def linear_scaling_simplify(individual):
     """Return the simplified symbolic expression with affine scaling applied."""
-    simplified_model = simplify(individual)
-    return simplified_model * individual.coef.values[0] + individual.coef.values[1]
-
-
-def _validate_basic_toolbox(tb):
-    """
-    Validate the operators in the toolbox *tb* according to our conventions.
-    """
-    assert hasattr(tb, 'select'), "The toolbox must have a 'select' operator."
-    # whether the ops in .pbs are all registered
-    for op in tb.pbs:
-        assert op.startswith('mut') or op.startswith('cx'), "Operators must start with 'mut' or 'cx' except selection."
-        assert hasattr(tb, op), "Probability for a operator called '{}' is specified, but this operator is not " \
-                                "registered in the toolbox.".format(op)
-    # whether all the mut_ and cx_ operators have their probabilities assigned in .pbs
-    for op in [attr for attr in dir(tb) if attr.startswith('mut') or attr.startswith('cx')]:
-        if op not in tb.pbs:
-            warnings.warn('{0} is registered, but its probability is NOT assigned in Toolbox.pbs. '
-                          'By default, the probability is ZERO and the operator {0} will NOT be applied.'.format(op),
-                          category=UserWarning)
-
-
-def _apply_modification(population, operator, pb):
-    """
-    Apply the modification given by *operator* to each individual in *population* with probability *pb* in place.
-    """
-    for i in range(len(population)):
-        if random.random() < pb:
-            population[i], = operator(population[i])
-            del population[i].fitness.values
-    return population
-
-
-def _apply_crossover(population, operator, pb):
-    """
-    Mate the *population* in place using *operator* with probability *pb*.
-    """
-    for i in range(1, len(population), 2):
-        if random.random() < pb:
-            population[i - 1], population[i] = operator(population[i - 1], population[i])
-            del population[i - 1].fitness.values
-            del population[i].fitness.values
-    return population
+    return simplify_for_report(individual)
 
 
 def gep_linear_scaling(prior_generations, log, population, toolbox, evaluate, n_generations=100, n_elites=1,
@@ -82,7 +39,11 @@ def gep_linear_scaling(prior_generations, log, population, toolbox, evaluate, n_
         accumulated_history = previous_records['accumulated_history']
         candidate_records = previous_records['candidate_records']
         
-    for gen in range(prior_generations, prior_generations + n_generations + 1):
+    for gen in _generation_indices(prior_generations, n_generations, previous_records):
+        if gen > prior_generations:
+            population = _next_population(population, toolbox, n_elites)
+            if generation_of_fame is not None:
+                generation_of_fame.clear()
         invalid_individuals = [ind for ind in population if not ind.fitness.valid]
         
         fitnesses = toolbox.map(evaluate, invalid_individuals)
@@ -133,29 +94,6 @@ def gep_linear_scaling(prior_generations, log, population, toolbox, evaluate, n_
                 break       
 
 
-        if gen == prior_generations + n_generations:
-            break
-
-        # selection with elitism
-        elites = deap.tools.selBest(population, k=n_elites)
-        offspring = toolbox.select(population, len(population) - n_elites)
-
-        # replication
-        offspring = [toolbox.clone(ind) for ind in offspring]
-
-        # mutation
-        for op in toolbox.pbs:
-            if op.startswith('mut'):
-                offspring = _apply_modification(offspring, getattr(toolbox, op), toolbox.pbs[op])
-
-        # crossover
-        for op in toolbox.pbs:
-            if op.startswith('cx'):
-                offspring = _apply_crossover(offspring, getattr(toolbox, op), toolbox.pbs[op])
-
-        population = elites + offspring
-        if generation_of_fame is not None and gen != prior_generations + n_generations:
-            generation_of_fame.clear()
             
 
     return (

@@ -90,10 +90,10 @@ checkpointing, and reporting from prepared arrays.
 
 ## Public Estimators
 
-The public API exposes two scikit-learn-style estimators:
+The public API exposes three estimators:
 
 ```python
-from gepfoam import GEPRegressorScalar, GEPRegressorTensor
+from gepfoam import GEPRegressorOrganism, GEPRegressorScalar, GEPRegressorTensor
 ```
 
 `GEPRegressorScalar` fits a scalar symbolic expression:
@@ -124,40 +124,102 @@ metric is computed on that flattened aligned target vector. Multi-case tensor
 experiments can use `fit_tensor_nsga2`, where each case contributes one
 objective.
 
+## Coupled Regression
+
+`GEPRegressorOrganism` evolves a pair of tensor chromosomes. Each has its own
+plasmid, host and optional homeotic genes. One chromosome predicts the
+anisotropy correction (`bij`), the other the energy deficit (`k`). Selection
+acts on the pair. Each mutation or crossover acts on corresponding branches
+independently, so a `bij` gene is never exchanged with a `k` gene.
+
+```python
+est = GEPRegressorOrganism(
+    metric="nmae",
+    organism_fitness_mode="weighted_sum",
+    bij_weight=0.6,
+    k_weight=0.4,
+    n_genes_bij=3,
+    n_genes_k=2,
+)
+est.fit_organism(X_bij, T_bij, y_bij, X_k, G_k, y_k)
+best = est._program_alone
+models = est.simplify(best)
+predictions = est.predict_organism(
+    best, np.hstack((X_bij, T_bij)), np.hstack((X_k, G_k))
+)
+```
+
+Within each triple the scalar features, basis columns and target must have
+matching rows. The two branches may use different numbers of rows and columns.
+Optional `sample_weight_bij` and `sample_weight_k` weight individual rows in a
+single-case fit. Branch-specific settings such as `metric_k`, `tensor_names_bij`
+or `function_set_k` override shared settings. Both `models` and `predictions`
+are dictionaries keyed by `bij` and `k`. Call `est.export_tree(best)` to
+export a separate tree for each branch.
+
+For minimized branch scores `b` and `k`, the shared score is:
+
+| `organism_fitness_mode` | Fitness per case |
+| --- | --- |
+| `weighted_sum` (default) | `bij_weight * b + k_weight * k`, both weights default to 1 |
+| `mean` | `(b + k) / 2` |
+| `max` | `max(b, k)`, the worse minimized score |
+
+Weights are not normalized. To give two branches equal weight on the original
+metric scale, use `mean`. For `fit_organism_nsga2`, supply six lists of arrays
+in the same argument order, with one entry per case. The estimator infers the
+number of cases and minimizes one combined score per case. The selected
+representative has the smallest sum of scores on `est.pareto_front`.
+
+## Sampling and Initialization
+
+During initialization and uniform mutation, each head draws from its own
+registered function and terminal entries. For example, with `("add", "add",
+"sub")` and two terminals, the probability of drawing `add` is 2/5, and that
+of drawing any function is 3/5. Tails draw only terminals. The independent
+plasmid mask uses attachment probabilities of 0.5 in the host head and 0.8
+in the tail.
+
+On a fresh fit, the first occurrence of each simplified expression stays in
+place. New draws fill duplicate positions until the population is complete
+or the total replacement budget is exhausted. For an organism, the key is
+the ordered pair of expressions. A simplification timeout can leave an
+expression unsimplified. Distinct keys do not guarantee distinct predictions.
+Warm starts load the saved population directly. Resume only with the same
+data, column order, search settings and objectives.
+
 ## Metrics
 
 The public metric surface is deliberately small:
 
 - `nmse`: mean squared error normalized by target variance.
+- `nmae`: `mean(abs(y_pred - y)) / mean(abs(y))`. When sample weights are
+  supplied, both means use them. A denominator at or below machine epsilon
+  incurs a fitness penalty of `1e30`, as do nonfinite predictions.
 - `r2`: coefficient of determination.
 
 The evolutionary algorithms minimize fitness values. Therefore:
 
 - `metric="nmse"` minimizes `NMSE` directly.
+- `metric="nmae"` minimizes `NMAE` directly.
 - `metric="r2"` minimizes `-R2`.
 
-With the same variance convention, `NMSE = 1 - R2`, so the two metrics rank
+For nonconstant targets with the same weights, `NMSE = 1 - R2`, so the two metrics rank
 candidates consistently while preserving the optimizer convention that smaller
 fitness is better.
 
 ## Local Optimization Scope
 
-Local optimization refines ephemeral constants for a single fitted objective.
-This is the supported public behavior in the first release. Multi-case and
-Pareto-aware local optimization are theoretically possible, but they require an
-extra design choice: scalarizing the objective vector, pooling residuals across
-cases, or generating several locally optimized variants for Pareto search.
-
-The likely next-version path is pooled residual optimization across offline
-cases, followed by evaluation with the original multi-objective fitness vector.
-For now, multi-case NSGA-II workflows should use evolutionary search without
-local optimization.
+Local optimization refines ephemeral constants by least squares. Linear
+scaling fits an affine correction for a scalar model or a multiplicative
+factor for a tensor model. These options apply to single-case scalar and
+tensor regression only. Neither is used in coupled or NSGA-II fits.
 
 ## Main Code Areas
 
-- `gepfoam.estimators`: public scalar and tensor estimator classes.
+- `gepfoam.estimators`: public scalar, tensor and coupled estimators.
 - `gepfoam.core`: GEP symbols, genes, chromosomes, tensor chromosomes, and
-  metadata containers.
+  paired organisms and metadata containers.
 - `gepfoam.tools`: primitive-set setup, parsing, selection, mutation,
   crossover, constants, optimization helpers, and toolbox utilities.
 - `gepfoam.algorithms`: offline evolutionary algorithms, local optimization,
@@ -204,6 +266,7 @@ Public demos live under `examples/demo/`:
 - `polynomial_regression`: synthetic polynomial scalar regression.
 - `nsga2`: multi-case tensor-basis regression with one Pareto objective per
   case.
+- `organism_regression`: coupled offline regression of two synthetic targets.
 
 The default examples use deterministic demonstration budgets
 (`population_size=100`, `generations=50`). For research-scale runs, increase

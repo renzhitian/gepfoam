@@ -174,12 +174,10 @@ def graph(genome, label_renaming_map=None):
             for indx, root in enumerate(sub_roots):
                 edges.append((0, root))
                 
-            if not _is_homeotic_gene_like(genome.linker):
-                labels[0] = genome.linker.__name__
-                
-            elif _is_tensor_chromosome_like(genome):
+            if _is_tensor_chromosome_like(genome):
                 labels[0] = 'PlasmidGene'
-
+            elif not _is_homeotic_gene_like(genome.linker):
+                labels[0] = genome.linker.__name__
             else:
                 labels[0] = 'MainGene'
             

@@ -1223,6 +1223,53 @@ class TensorChromosome(list):
 
 # =============================================================================
 
+class Organism:
+    """A pair of tensor chromosomes selected and varied as one individual.
+
+    The evolutionary toolbox attaches fitness to the pair. Neither the
+    anisotropy correction (bij) nor the energy deficit (k) is ranked alone.
+    """
+
+    def __init__(self, bij_gen=None, k_gen=None, bij=None, k=None):
+        self.bij = bij_gen() if bij is None and callable(bij_gen) else bij
+        self.k = k_gen() if k is None and callable(k_gen) else k
+        if self.bij is None or self.k is None:
+            raise TypeError("Provide both bij and k chromosomes or their generators.")
+
+    @classmethod
+    def from_components(cls, bij, k):
+        """Pair two existing chromosomes without copying them."""
+        return cls(bij=bij, k=k)
+
+    @property
+    def components(self):
+        """Return the two named chromosomes in evaluation order."""
+        return {"bij": self.bij, "k": self.k}
+
+    @property
+    def expressions(self):
+        """Return the raw expression for each target."""
+        return {name: str(component) for name, component in self.components.items()}
+
+    @property
+    def sizes(self):
+        """Return the chromosome size measure for each target."""
+        return {name: component.sizes for name, component in self.components.items()}
+
+    @property
+    def total_size(self):
+        """Return the sum of both chromosome sizes."""
+        return sum(self.sizes.values())
+
+    complexity = total_size
+
+    def __str__(self):
+        return f"Organism(\n  bij = {self.bij},\n  k   = {self.k}\n)"
+
+    def __repr__(self):
+        return f"Organism(bij={self.bij!r}, k={self.k!r})"
+
+
 class CandidateProperty:
     """Mutable metadata field attached to a GEP individual.
 

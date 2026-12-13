@@ -14,6 +14,7 @@ class TestExamples(unittest.TestCase):
             ("examples/demo/scalar_regression", "scalar_regression.py", "R2 score:", 60),
             ("examples/demo/dimensional_regression", "dimensional_regression.py", "R2 score:", 60),
             ("examples/demo/tensorial_regression", "tensorial_regression.py", "R2 score:", 60),
+            ("examples/demo/organism_regression", "organism_regression.py", "k test R2 score:", 60),
             ("examples/demo/polynomial_regression", "demo.py", "GEP R2 score:", 60),
             ("examples/demo/nsga2", "nsga2_demo.py", "GEP Pareto front size:", 300),
         ]

@@ -7,7 +7,7 @@ license: LGPL-3.0-only
 authors:
   - family-names: Tian
     given-names: Renzhi
-abstract: "Offline scalar and tensor-basis Gene Expression Programming regressors for scientific symbolic model discovery."
+abstract: "Offline scalar, tensor-basis and coupled Gene Expression Programming regressors for scientific symbolic model discovery."
 keywords:
   - gene expression programming
   - symbolic regression
@@ -26,10 +26,11 @@ preferred-citation:
   year: 2026
   doi: "10.2139/ssrn.6293285"
   url: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6293285"
-  publisher: "Social Science Research Network"
+  publisher:
+    name: "Social Science Research Network"
 references:
   - type: article
-    title: "Multi-Fidelity Turbulence Model Discovery via Partially Converged CFD-in-the-Loop Evaluations"
+    title: "Multi-fidelity turbulence model discovery for steady RANS via partially converged CFD-in-the-loop evaluations"
     authors:
       - family-names: Tian
         given-names: Renzhi
@@ -38,6 +39,11 @@ references:
       - family-names: Dwight
         given-names: Richard P.
     year: 2026
-    doi: "10.2139/ssrn.6881197"
-    url: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6881197"
-    publisher: "Social Science Research Network"
+    journal: "International Journal of Heat and Fluid Flow"
+    volume: 122
+    issue: "Part 2"
+    start: 110768
+    doi: "10.1016/j.ijheatfluidflow.2026.110768"
+    url: "https://doi.org/10.1016/j.ijheatfluidflow.2026.110768"
+    publisher:
+      name: "Elsevier"

@@ -1,14 +1,13 @@
 # coding=utf-8
-"""Symbolic simplification utilities for fitted GEP individuals."""
+"""Symbolic expressions for population initialization and fitted model reports."""
 
 import operator
-from ..core.entity import KExpression, Chromosome, Gene, HomeoticGene, TensorChromosome
+from ..core.entity import KExpression, Chromosome, Gene, HomeoticGene, Organism, TensorChromosome
 from ..core.symbol import Function, Terminal, SymbolTerminal, EphemeralTerminal, HomeoticTerminal, PTerminal
 import numpy as np
 import sympy as sp
 from timeout_decorator import timeout
 from sympy.core.function import count_ops
-import re
 
 
 __all__ = [
@@ -228,82 +227,55 @@ DEFAULT_SYMBOLIC_FUNCTION_MAP = {
     '_protected_sqrt': protected_sqrt,
     '_pow_two': pow_2 
 }
-DEFAULT_SYMBOLIC_STR_MAP = {
-    '_protected_div': '_AAA_',
-    '_rdiv': '_BBB_',
-    '_protected_log10': '_GGG_',
-    '_protected_log': '_CCC_',
-    '_protected_sqrt': '_DDD_',
-    '_pow_two': '_EEE_',
-    'tanh': '_FFF_',
-    'sqrt': 'sp.sqrt',
-    'add': 'operator.add',
-    'sub': 'operator.sub',
-    'mul': 'operator.mul',
-    'div': 'operator.truediv',
-    'neg': 'operator.neg',
-    'pow': 'operator.pow',
-    'abs': 'operator.abs',
-    'log': 'sp.log',
-    'sin': 'sp.sin',
-    'cos': 'sp.cos',
-    'tan': 'sp.tan',
-    'exp': 'sp.exp',
-    '_AQ': 'AQ',
-    '_AAA_': 'protected_div',
-    '_BBB_': 'rdiv',
-    '_GGG_': 'protected_log10',
-    '_CCC_': 'protected_log',
-    '_DDD_': 'protected_sqrt',
-    '_EEE_': 'pow_2',
-    '_FFF_': 'sp.tanh',
-    
-}
+
+
+def _linear_scaling_coefficients(genome):
+    """Use identity scaling until both coefficients have been fitted."""
+    values = getattr(getattr(genome, 'coef', None), 'values', ())
+    if values is None or len(values) == 0:
+        return 1, 0
+    if len(values) != 2:
+        raise ValueError("Linear scaling requires two fitted coefficients (slope, intercept)")
+    return values
+
 
 def parse_population_to_strs(population, pset, hset=None):
-    """Convert individuals into lambda-code strings and SymPy symbols."""
-    codes = []
+    """Return expression code and its ordered input symbols, including any fitted scaling."""
+    names = list(pset.input_names)
     if hset is not None:
-        symbols_ = tuple(sp.Symbol(name) for name in pset.input_names + hset.input_names)
-    else:
-        symbols_ = tuple(sp.Symbol(name) for name in pset.input_names)
-        
+        names.extend(hset.input_names)
+    args = ', '.join(names)
+    codes = []
     for genome in population:
         code = str(genome)
-        if hasattr(genome, 'coef'):
-            code = f"add(mul({code}, {genome.coef.values[0]}), {genome.coef.values[1]})"
-        for old, new in DEFAULT_SYMBOLIC_STR_MAP.items():
-            code = code.replace(old, new)
-        if hset is not None:
-            args = ', '.join(pset.input_names + hset.input_names)
-        else:
-            args = ', '.join(pset.input_names)
-        code =  'lambda {}: {}'.format(args, code)
-        codes.append(code)
-    return codes, symbols_
-    
+        slope, intercept = _linear_scaling_coefficients(genome)
+        if (slope, intercept) != (1, 0):
+            code = f"add(mul({code}, {slope}), {intercept})"
+        codes.append(f"lambda {args}: {code}")
+    return codes, tuple(sp.Symbol(name) for name in names)
+
+
+def parse_organism_population_to_strs(population, pset_bij, hset_bij, pset_k, hset_k):
+    """Use the ordered pair of expressions as the key for a coupled candidate."""
+    sets = (pset_bij, hset_bij, pset_k, hset_k)
+    names = dict.fromkeys(name for primitives in sets for name in primitives.input_names)
+    args = ", ".join(names)
+    codes = [f"lambda {args}: ({ind.bij}, {ind.k})" for ind in population]
+    return codes, tuple(sp.Symbol(name) for name in names)
+
+
 def _simplify_from_strs(code, symbols):
+    """Simplify a generated expression, retaining its raw body if conversion fails."""
     try:
         @timeout(5)
         def bounded_lambda(c, s):
-            func = eval(c)
+            # Resolve whole function names without rewriting parts of feature names.
+            func = eval(c, {"__builtins__": {}, **DEFAULT_SYMBOLIC_FUNCTION_MAP})
             sym_expr = sp.Lambda(s, func(*s)).rcall(*s)
             return sym_expr
         sym_expr = bounded_lambda(code, symbols)
     except Exception:
-        # Keep a readable expression body when a full SymPy conversion times out.
-        try:
-            @timeout(5)
-            def clean_code(code):
-                expr = code.split(":")[1]
-                functions = list(DEFAULT_SYMBOLIC_FUNCTION_MAP.keys())
-                pattern = r'\w+\.(?:' + '|'.join(functions) + r')'
-                result = re.sub(pattern, lambda x: x.group(0).split('.')[1], expr)
-                return result
-            result = clean_code(code)
-        except Exception:
-            result = 1e20
-        return result
+        return code.partition(":")[2].strip()
 
     try:
         @timeout(5)
@@ -523,8 +495,9 @@ def simplify(genome, symbolic_function_map=None):
 
 
 def simplify_for_report(genome):
-    """Return the final user-facing symbolic expression for reports."""
+    """Return a fitted expression or both named expressions for a coupled fit."""
+    if isinstance(genome, Organism):
+        return {name: simplify_for_report(branch) for name, branch in genome.components.items()}
     expr = simplify(genome)
-    if hasattr(genome, 'coef'):
-        expr = expr * genome.coef.values[0] + genome.coef.values[1]
-    return expr
+    slope, intercept = _linear_scaling_coefficients(genome)
+    return expr * slope + intercept

@@ -254,7 +254,7 @@ class TestEstimatorFit(unittest.TestCase):
             resumed.fit_scalar(X, y)
 
             self.assertEqual(resumed.prior_generations, 1)
-            self.assertEqual(resumed.log[-1]["gen"], 2)
+            self.assertEqual(resumed.log.select("gen"), [0, 1, 2])
 
     def test_homeotic_report_models_are_final_expressions(self):
         rng = np.random.default_rng(3)
@@ -365,7 +365,7 @@ class TestEstimatorFit(unittest.TestCase):
             resumed.fit_tensor(X_scalar, X_tensor, y)
 
             self.assertEqual(resumed.prior_generations, 1)
-            self.assertEqual(resumed.log[-1]["gen"], 2)
+            self.assertEqual(resumed.log.select("gen"), [0, 1, 2])
 
     def test_tensor_nsga2_write_files_creates_pareto_plot(self):
         rng = np.random.default_rng(17)

@@ -6,25 +6,16 @@ Dc-domain operators for random numerical constants.
 """
 import random
 from ..core.symbol import Function, EphemeralTerminal
-from ._util import _choose_a_terminal
+from ._util import _choose_a_head_symbol, _choose_a_terminal
 
 _DEBUG = False
 
 
-def _choose_function(pset):
-    return random.choice(pset.functions)
-
-def _choose_host_function(hset):
-    return random.choice(hset.host_functions)
-
-def _choose_homeotic_function(pset):
-    return random.choice(pset.homeotic_functions)
-    
 def _choose_terminal(pset):
     return _choose_a_terminal(pset.terminals)
 
 def _choose_p_terminal_for_head(hset):
-    return random.choice(hset.p_terminals) if random.random() < 0.2 else None
+    return random.choice(hset.p_terminals) if random.random() < 0.5 else None
 
 def _choose_p_terminal_for_tail(hset):
     return random.choice(hset.p_terminals) if random.random() < 0.8 else None
@@ -82,10 +73,7 @@ def mutate_uniform(individual, pset, ind_pb='2p'):
         # head: any symbol can be changed into a function or a terminal
         for i in range(gene.head_length):
             if random.random() < ind_pb:
-                if random.random() < 0.5:  # to a function
-                    gene[i] = _choose_function(pset)
-                else:
-                    gene[i] = _choose_terminal(pset)
+                gene[i] = _choose_a_head_symbol(pset.functions, pset.terminals)
         # tail: only change to another terminal
         for i in range(gene.head_length, gene.head_length + gene.tail_length):
             if random.random() < ind_pb:
@@ -108,10 +96,7 @@ def mutate_uniform_host(individual, hset, ind_pb='2p'):
         for i in range(host_gene.head_length):
             if random.random() < ind_pb:
                 p_gene[i] = _choose_p_terminal_for_head(hset)
-                if random.random() < 0.5:  # to a function
-                    host_gene[i] = _choose_host_function(hset)
-                else:
-                    host_gene[i] = _choose_host_terminal(hset)
+                host_gene[i] = _choose_a_head_symbol(hset.host_functions, hset.host_terminals)
         # tail: only change to another terminal
         for i in range(host_gene.head_length, host_gene.head_length + host_gene.tail_length):
             if random.random() < ind_pb:
@@ -130,10 +115,9 @@ def mutate_uniform_homeotic(individual, pset, ind_pb='2p'):
     # head: any symbol can be changed into a function or a terminal
     for i in range(individual.linker.head_length):
         if random.random() < ind_pb:
-            if random.random() < 0.5:  # to a function
-                individual.linker[i] = _choose_homeotic_function(pset)
-            else:
-                individual.linker[i] = _choose_homeotic_terminal(pset)
+            individual.linker[i] = _choose_a_head_symbol(
+                pset.homeotic_functions, pset.homeotic_terminals
+            )
     # tail: only change to another terminal
     for i in range(individual.linker.head_length, 
                    individual.linker.head_length + individual.linker.tail_length):

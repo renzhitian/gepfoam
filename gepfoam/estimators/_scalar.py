@@ -35,9 +35,8 @@ class GEPRegressorScalar(BaseSymbolic, RegressorMixin):
     provides dimensional input features directly.
 
     Parameters are passed as keyword arguments and validated against the public
-    defaults in :mod:`gepfoam.default_initialization`. The public metrics are
-    ``"nmse"`` and ``"r2"``. The optimizer minimizes ``NMSE`` directly and
-    minimizes ``-R2`` for the ``"r2"`` metric.
+    defaults in :mod:`gepfoam.default_initialization`. Evolution minimizes
+    ``"nmse"`` and ``"nmae"`` directly and minimizes ``-R2`` for ``"r2"``.
 
     Optional local optimization refines ephemeral constants in single-objective
     scalar models. Optional linear scaling fits an affine correction to each
@@ -142,7 +141,7 @@ class GEPRegressorScalar(BaseSymbolic, RegressorMixin):
         return [symbol.Objective('y', y)]
 
     def _build_scalar_primitive_set(self) -> None:
-        self.pset = symbol.PrimitiveSet('Main', input_names=[feature.name for feature in self.features])
+        self.pset = symbol.PrimitiveSet('Main', input_names=[feature.name for feature in self.features], host=False)
 
     def _register_scalar_functions_and_terminals(self) -> None:
         for function in self.function_set:
@@ -178,7 +177,7 @@ class GEPRegressorScalar(BaseSymbolic, RegressorMixin):
 
         if self.ephemeral_constant:
             for _ in range(self.n_rnc):
-                self.pset.add_ephemeral_terminal(name='enc', gen=self._gen_rnc)
+                self.pset.add_ephemeral_terminal(name='enc', gen=self._constant_generator)
 
     def _build_scalar_toolbox(self, X: np.ndarray, objectives) -> None:
         self.toolbox = Toolbox()
@@ -292,7 +291,8 @@ class GEPRegressorScalar(BaseSymbolic, RegressorMixin):
         self.stats.register('max', np.max)
 
     def _init_scalar_state_fresh(self) -> None:
-        self.pop = self.toolbox.population(n=self.population_size)
+        """Initialize a fresh scalar search with distinct expressions."""
+        self.pop = self._make_unique_initial_population()
         self.gof = tools.HallOfFame(self.population_size * 2)
         self.hof = tools.HallOfFame(self.population_size)
         self.prior_generations = 0

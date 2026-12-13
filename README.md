@@ -1,6 +1,6 @@
 # [gepfoam](https://github.com/renzhitian/gepfoam)
 
-[`gepfoam`](https://github.com/renzhitian/gepfoam) is a tensor-based gene expression programming (TB-GEP) package for symbolic model discovery from data. It provides scikit-learn-style estimators for scalar regression, dimensional regression, and tensor-basis regression, supporting scientific workflows in which model structures, constants, and tensor coefficients are inferred from tabular datasets.
+[`gepfoam`](https://github.com/renzhitian/gepfoam) uses tensor-based gene expression programming (TB-GEP) to discover symbolic models from tabular data. Its estimators fit scalar, dimensional and tensor-basis expressions, either individually or as a pair with a shared fitness.
 
 The package was originally developed for turbulence-model discovery with OpenFOAM-based computational fluid dynamics (CFD) evaluations. This public release focuses on the offline TB-GEP model-discovery and regression components only. It does not require OpenFOAM, and external simulation coupling or CFD solver-in-the-loop evaluation is not included in this release.
 
@@ -21,20 +21,22 @@ and genetic-operator structure of GEP.
   regression and dimensional regression, such as discovering tensorial or
   dimensional closure corrections from scalar features and tensor-basis or
   dimensional basis columns.
+- [`GEPRegressorOrganism`](gepfoam/estimators/_organism.py) for evolving two
+  tensor-basis expressions together. For example, an anisotropy correction
+  (`bij`) and an energy deficit (`k`) can have separate inputs and targets
+  while sharing one fitness per case.
 - Offline evolutionary search with optional local optimization, linear scaling,
   symbolic simplification, checkpointing, and expression-tree visualization.
 - Public fitness metrics:
   - `nmse`: normalized mean squared error, minimized directly.
+  - `nmae`: mean absolute error divided by the mean absolute target value.
   - `r2`: coefficient of determination, internally minimized as `-R2`.
 
-Local optimization currently supports single-objective offline regression.
-Multi-case and Pareto-aware local optimization are planned for a future
-version; multi-case NSGA-II workflows should use evolutionary search without
-local optimization in this release.
+Local optimization and linear scaling are available for single-case scalar
+and tensor fits. Leave both disabled for coupled regression and NSGA-II.
 
-When `NMSE` is normalized by the target variance under the same convention used
-for `R2`, `NMSE = 1 - R2`. This makes `nmse` and `r2` consistent while keeping
-the optimizer convention that smaller fitness values are better.
+For nonconstant targets with the same sample weights, `NMSE = 1 - R2`.
+All three metrics follow the convention that smaller fitness is better.
 
 ## Install
 
@@ -67,6 +69,7 @@ est = GEPRegressorScalar(
     population_size=50,
     generations=5,
     n_genes=1,
+    linker=None,
     head_length=5,
     function_set=("add", "sub", "mul", "_protected_div"),
     metric="nmse",
@@ -81,6 +84,32 @@ est.fit_scalar(X, y)
 y_pred = est.predict(est._program_alone, X)
 print(est.simplify(est._program_alone))
 ```
+
+## Coupled Regression
+
+The [coupled demo](examples/demo/organism_regression/organism_regression.py)
+generates two synthetic targets, evolves the pair and reports separate test
+scores. Run it from the repository root:
+
+```bash
+python examples/demo/organism_regression/organism_regression.py
+```
+
+Use `fit_organism` for one case or `fit_organism_nsga2` for multiple cases.
+The [architecture guide](docs/architecture.md#coupled-regression) explains the
+input layout, branch weights and case-wise objectives.
+
+## Reproducibility
+
+Fresh fits start with distinct simplified expressions. Inspect
+`est.initial_population_report` for the accepted expressions and replacement
+counts. If the search space is too small, expand the grammar or reduce the
+population size. The default limit is `initial_population_max_attempts=10000`
+replacement draws.
+
+Gene heads now sample uniformly over registered entries, including repeated
+functions. This changes seeded runs relative to earlier versions. Warm starts
+preserve the saved population but use the current mutation rules.
 
 ## Checkpointing
 
@@ -121,8 +150,7 @@ Example scripts live under [`examples/demo/`](examples/demo/):
   scalar features and dimensional basis columns.
 - `tensorial_regression/`: tensor-basis regression.
 - `nsga2/`: multi-case tensor-basis regression with one Pareto objective per case.
-
-
+- `organism_regression/`: two synthetic corrections selected by their mean NMAE.
 
 ## Documentation
 
@@ -163,9 +191,10 @@ If you find [`gepfoam`](https://github.com/renzhitian/gepfoam) or the TB-GEP met
   Accelerating CFD-Driven Turbulence Model Discovery With Tensor-Based Gene
   Expression Programming*. SSRN. https://doi.org/10.2139/ssrn.6293285
 
-- Tian, R., Hickel, S., and Dwight, R. P. (2026). *Multi-Fidelity Turbulence
-  Model Discovery via Partially Converged CFD-in-the-Loop Evaluations*. SSRN.
-  https://doi.org/10.2139/ssrn.6881197
+- Tian, R., Hickel, S., and Dwight, R. P. (2026). Multi-fidelity turbulence
+  model discovery for steady RANS via partially converged CFD-in-the-loop
+  evaluations. *International Journal of Heat and Fluid Flow*, 122 (Part 2),
+  110768. https://doi.org/10.1016/j.ijheatfluidflow.2026.110768
 
 These articles describe the broader research workflow behind this project, including CFD-driven and multi-fidelity approaches for turbulence-model discovery. This repository provides the public offline TB-GEP model-discovery component.
 

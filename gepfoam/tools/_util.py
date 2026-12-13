@@ -47,3 +47,14 @@ def _choose_a_terminal(terminals):
         terminal.update_value()
     return terminal
 
+
+def _choose_a_head_symbol(functions, terminals):
+    """Draw uniformly over the entries of both lists, counting repetitions."""
+    n_functions = len(functions)
+    total = n_functions + len(terminals)
+    if not total:
+        raise ValueError("Cannot sample from an empty primitive pool.")
+    if random.randrange(total) < n_functions:
+        return random.choice(functions)
+    return _choose_a_terminal(terminals)
+
